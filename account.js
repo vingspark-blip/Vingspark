@@ -1,4 +1,4 @@
-const db = SUPABASE_URL && SUPABASE_KEY && window.supabase
+const db = typeof SUPABASE_URL === 'string' && SUPABASE_URL && SUPABASE_KEY && window.supabase
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 async function currentUser() {
   if (!db) return null;

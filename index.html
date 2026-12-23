@@ -54,7 +54,7 @@ small{color:#b4accf}
 <div class="card model"><b id="modelName"></b> <span class="badge" id="badge"></span><br><small id="modelNote"></small></div>
 <label class="drop"><span id="dropText">＋ Add a photo</span><img id="prev" alt="Your photo" hidden><input id="photo" type="file" accept="image/*" hidden></label>
 <label id="clip" hidden>Video to extend or edit<input type="file" accept="video/*"></label>
-<textarea id="prompt" rows="4" maxlength="160" dir="auto" placeholder="Write in any language…"></textarea>
+<textarea id="prompt" rows="4" maxlength="2000" dir="auto" placeholder="Write in any language…"></textarea>
 <div class="chips" id="ideas"></div>
 <label>Video language (for AI video)<select id="lang"></select></label>
 <div class="grid">
@@ -70,7 +70,8 @@ Resolution<div class="opts" data-set="res"><button type="button" data-v="480" ar
 Duration<div class="opts" data-set="secs"><button type="button" data-v="5" aria-pressed="true">5s</button><button type="button" data-v="10" aria-pressed="false">10s</button><button type="button" data-v="15" aria-pressed="false">15s</button><button type="button" data-v="30" aria-pressed="false">30s</button><button type="button" data-v="60" aria-pressed="false">60s</button><button type="button" data-v="custom" aria-pressed="false">Custom</button></div>
 <input id="custom" type="number" min="1" max="120" placeholder="Seconds (1 to 120)" aria-label="Custom seconds" hidden>
 Audio<div class="opts" data-set="audio"><button type="button" data-v="on" aria-pressed="false">🔊 Audio On</button><button type="button" data-v="off" aria-pressed="true">🔇 Audio Off</button></div>
-<label id="musicBox" hidden>Choose your music or voice<input id="music" type="file" accept="audio/*"></label>
+<div id="musicBox" hidden><button type="button" id="rec" class="full">🎙️ Record voice (read your text)</button><audio id="heard" controls hidden style="width:100%"></audio>
+<label>Or choose a music or voice file<input id="music" type="file" accept="audio/*"></label></div>
 <label>Logo (optional)<input id="logo" type="file" accept="image/*"></label>
 <input id="mark" maxlength="30" placeholder="Watermark text (optional)" aria-label="Watermark text">
 <p><small id="summary"></small></p>
@@ -141,6 +142,17 @@ $('templates').replaceChildren(...hits.map(t=>{const b=document.createElement('b
 if(!hits.length)$('templates').textContent='No template found.'}
 $('search').oninput=e=>templates(e.target.value);
 addEventListener('DOMContentLoaded',()=>templates());
+let voice=null,recorder=null;
+$('music').onchange=()=>{voice=null;$('heard').hidden=true};
+$('rec').onclick=async()=>{
+if(recorder){recorder.stop();return}
+$('rec').disabled=true;
+try{const mic=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[];recorder=new MediaRecorder(mic);
+recorder.ondataavailable=e=>parts.push(e.data);
+recorder.onstop=()=>{mic.getTracks().forEach(t=>t.stop());voice=new Blob(parts,{type:recorder.mimeType});recorder=null;$('music').value='';$('heard').src=URL.createObjectURL(voice);$('heard').hidden=false;$('rec').textContent='🎙️ Record again';$('status').textContent='Voice saved.'};
+recorder.start();$('rec').textContent='⏹ Stop recording';$('status').textContent='Recording… read your text aloud.'}
+catch{$('status').textContent='Microphone not available. Allow microphone access, or choose an audio file.'}
+$('rec').disabled=false};
 let img=null;
 $('photo').onchange=async e=>{const f=e.target.files[0];if(!f)return;const i=new Image();i.src=URL.createObjectURL(f);
 try{await i.decode()}catch{return $('status').textContent='Could not open that photo.'}
@@ -157,7 +169,7 @@ if(!(secs>=1&&secs<=120))return $('status').textContent='Enter a length from 1 t
 let logo=null;const lf=$('logo').files[0],mark=$('mark').value.trim();
 if(lf){logo=new Image();logo.src=URL.createObjectURL(lf);try{await logo.decode()}catch{return $('status').textContent='Could not open that logo.'}}
 let ac,buf;
-if(pick('audio')==='on'){const f=$('music').files[0];if(!f)return $('status').textContent='Choose an audio file, or turn Audio Off.';
+if(pick('audio')==='on'){const f=voice||$('music').files[0];if(recorder)return $('status').textContent='Stop the recording first.';if(!f)return $('status').textContent='Record your voice, choose an audio file, or turn Audio Off.';
  try{ac=new AudioContext();await ac.resume();buf=await ac.decodeAudioData(await f.arrayBuffer())}catch{ac?.close();return $('status').textContent='Could not open that audio file.'}}
 cv.width=w;cv.height=h;cv.hidden=false;$('out').hidden=$('dl').hidden=$('share').hidden=true;$('make').disabled=true;
 const g=cv.getContext('2d');g.font=`bold ${44*u}px system-ui,sans-serif`;
@@ -173,10 +185,10 @@ const brand=()=>{if(logo){const lw=120*u;g.drawImage(logo,w-lw-20*u,20*u,lw,lw*l
 const draw=p=>{const z=motion==='in'?1+.12*p:motion==='out'?1.12-.12*p:1.15;
  const k=Math.max(w/photo.width,h/photo.height)*z,shift=motion==='pan'?(.5-p)*(photo.width*k-w):0;g.filter=look;
  g.drawImage(photo,(w-photo.width*k)/2+shift,(h-photo.height*k)/2,photo.width*k,photo.height*k);g.filter='none';brand();
- if(!lines.length)return;const block=lines.length*58*u,top=pos==='top'?40*u:pos==='middle'?(h-block)/2:h-60*u-block;
- g.fillStyle='#000a';g.fillRect(20*u,top-20*u,w-40*u,lines.length*58*u+30*u);
+ if(!lines.length)return;const pages=Math.max(1,Math.ceil(lines.length/4)),first=Math.min(pages-1,Math.floor(p*pages))*4,shown=lines.slice(first,first+4),block=shown.length*58*u,top=pos==='top'?40*u:pos==='middle'?(h-block)/2:h-60*u-block;
+ g.fillStyle='#000a';g.fillRect(20*u,top-20*u,w-40*u,block+30*u);
  g.fillStyle='#fff';g.textAlign='center';g.direction=rtl?'rtl':'ltr';g.font=`bold ${44*u}px system-ui,sans-serif`;
- lines.forEach((l,n)=>g.fillText(l,w/2,top+34*u+n*58*u))};
+ shown.forEach((l,n)=>g.fillText(l,w/2,top+34*u+n*58*u))};
 draw(0);
 const type=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
 const stream=cv.captureStream(30);let src;
