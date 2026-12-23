@@ -109,11 +109,12 @@ Orientation<div class="opts" data-set="imgRatio"><button type="button" data-v="1
 </main><nav></nav>
 <script>
 const $=id=>document.getElementById(id), pages=[...document.querySelectorAll('section')], nav=document.querySelector('nav');
-function show(id){pages.forEach(p=>p.hidden=p.id!==id);[...nav.children].forEach(b=>b.dataset.id===id?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));scrollTo(0,0)}
+function show(id){try{sessionStorage.setItem('screen',id)}catch{}pages.forEach(p=>p.hidden=p.id!==id);[...nav.children].forEach(b=>b.dataset.id===id?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));scrollTo(0,0)}
 [['Home','🏠'],['Create','🎬'],['Images','🎨'],['Library','📁'],['Plans','⚡']].forEach(([id,i])=>{const b=document.createElement('button');b.dataset.id=id;b.append(i,document.createElement('br'),id);b.onclick=()=>show(id);nav.append(b)});
 document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
 document.querySelector('[data-href]').onclick=()=>location.href='shorts.html';
-show('Home');
+let last='Home';try{last=sessionStorage.getItem('screen')||'Home'}catch{}
+show(pages.some(p=>p.id===last)?last:'Home');
 
 const tabs=[...document.querySelector('[data-group=tab]').children];
 tabs.forEach(t=>t.onclick=()=>{tabs.forEach(x=>x.setAttribute('aria-pressed',x===t));const c=t.textContent==='Create';$('clip').hidden=c;$('make').hidden=!c});
