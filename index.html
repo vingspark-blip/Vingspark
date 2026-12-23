@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0d0a1a">
+<title>VingSpark: AI video studio</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#0d0a1a radial-gradient(90% 40% at 80% 0,#3b1d6e,transparent) no-repeat;color:#f6f3ff;font:15px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px 16px 96px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:22px;margin:0}h2{font-size:26px;line-height:1.2;margin:20px 0 10px}
+.pill{border:1px solid #ffffff22;border-radius:99px;padding:5px 12px}
+button,select,textarea,input,.btn{font:inherit;color:#fff;border:1px solid #ffffff1f;border-radius:14px;padding:11px;background:#1b1630}
+button{cursor:pointer}button:disabled{opacity:.45}
+textarea,input,select,.full{width:100%;margin:6px 0}
+.go,.btn{background:linear-gradient(90deg,#ff5fa2,#7c5cff);border:0;font-weight:700}
+.btn{display:block;text-align:center;text-decoration:none}
+.card{background:#171229;border:1px solid #ffffff14;border-radius:18px;padding:14px;margin:10px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{text-align:left;min-height:110px;border-radius:18px;font-weight:700;background:linear-gradient(135deg,#5b2a86,#1b1630)}
+.tile:nth-child(2){background:linear-gradient(135deg,#86305f,#1b1630)}.tile:nth-child(3){background:linear-gradient(135deg,#1f5f7a,#1b1630)}.tile:nth-child(4){background:linear-gradient(135deg,#7a521f,#1b1630)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+[aria-pressed=true]{background:#7c5cff;border-color:#b7a5ff}
+.drop{display:block;border:2px dashed #7c5cff88;border-radius:18px;padding:18px;text-align:center;cursor:pointer}
+.drop img{display:block;margin:8px auto 0;max-height:200px;max-width:100%;border-radius:12px}
+canvas,video{display:block;width:100%;max-width:280px;margin:10px auto;border-radius:18px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#120e22;border-top:1px solid #ffffff1f;padding:6px}
+nav button{flex:1;border:0;background:none;padding:6px 0;font-size:12px}nav button[aria-current=page]{background:#7c5cff44}
+small{color:#b4accf}
+.opts{flex-wrap:wrap;display:flex;gap:8px;margin:6px 0 14px}.opts button{flex:1;padding:10px 4px}
+.opts i{display:inline-block;border:2px solid currentColor;border-radius:3px;vertical-align:middle}
+.bar{position:sticky;bottom:64px;background:#0d0a1af2;padding:8px 0;border-top:1px solid #ffffff1f}
+.model{border-color:#7c5cff}.badge{border:1px solid #ffc857;color:#ffc857;border-radius:6px;padding:0 6px;font-size:12px}
+#make{font-size:17px;box-shadow:0 0 22px #7c5cff88}
+</style></head><body><main>
+<header><h1>✦ VingSpark</h1><span><span class="pill">⚡ 0</span> <button class="pill" data-go="Library" aria-label="My account">👤</button></span></header>
+
+<section id="Home">
+<h2>Your photo and words, turned into video</h2>
+<p id="notice" role="status"></p>
+<input id="search" type="search" placeholder="🔍 Search templates: birthday, sale, diwali…" aria-label="Search templates">
+<div class="chips" id="templates"></div>
+<div class="grid">
+<button class="tile" data-go="Create">🖼️<br>Photo + prompt<br><small>Photo video works</small></button>
+<button class="tile" data-href="shorts.html">🎙️<br>Shorts with voice<br><small>Works</small></button>
+<button class="tile" data-go="Create">✨<br>AI video<br><small>Coming soon</small></button>
+<button class="tile" data-go="Images">🎨<br>Image studio<br><small>Coming soon</small></button>
+</div>
+<div class="card" id="appBox" hidden><h3>📱 Android app</h3><a id="getApp" class="btn" rel="noopener" hidden></a><small id="appNote">Coming soon.</small></div></section>
+
+<section id="Create" hidden><h2>Create</h2>
+<div class="chips" data-group="tab"><button aria-pressed="true">Create</button><button aria-pressed="false">Extend</button><button aria-pressed="false">Edit</button></div>
+<p><small>PROVIDER</small></p><div class="chips" id="providers"><button type="button" aria-pressed="true">VingSpark</button><button type="button" aria-pressed="false">Veo</button><button type="button" aria-pressed="false">Grok</button><button type="button" aria-pressed="false">Kling</button><button type="button" aria-pressed="false">ByteDance</button><button type="button" aria-pressed="false">MiniMax</button><button type="button" aria-pressed="false">Wan</button><button type="button" aria-pressed="false">Runway</button><button type="button" aria-pressed="false">Black Forest Labs</button></div>
+<p><small>01 · MODEL</small></p>
+<div class="card model"><b id="modelName"></b> <span class="badge" id="badge"></span><br><small id="modelNote"></small></div>
+<label class="drop"><span id="dropText">＋ Add a photo</span><img id="prev" alt="Your photo" hidden><input id="photo" type="file" accept="image/*" hidden></label>
+<label id="clip" hidden>Video to extend or edit<input type="file" accept="video/*"></label>
+<textarea id="prompt" rows="4" maxlength="160" dir="auto" placeholder="Write in any language…"></textarea>
+<div class="chips" id="ideas"></div>
+<label>Video language (for AI video)<select id="lang"></select></label>
+<div class="grid">
+</div>
+<h3>Settings</h3>
+<p>Make for</p><div class="chips"><button type="button" data-preset="9:16">YouTube Shorts</button><button type="button" data-preset="16:9">YouTube</button><button type="button" data-preset="9:16">Instagram Reels</button><button type="button" data-preset="9:16">Facebook Reels</button><button type="button" data-preset="9:16">TikTok</button><button type="button" data-preset="4:5">Instagram post</button></div>
+Motion<div class="opts" data-set="motion"><button type="button" data-v="in" aria-pressed="true">Zoom in</button><button type="button" data-v="out" aria-pressed="false">Zoom out</button><button type="button" data-v="pan" aria-pressed="false">Slide</button></div>
+Effect<div class="opts" data-set="look"><button type="button" data-v="none" aria-pressed="true">Normal</button><button type="button" data-v="sepia(.35) saturate(1.4)" aria-pressed="false">Warm</button><button type="button" data-v="grayscale(1)" aria-pressed="false">B&amp;W</button><button type="button" data-v="contrast(1.25) saturate(.85) brightness(.92)" aria-pressed="false">Cinema</button></div>
+Caption<div class="opts" data-set="pos"><button type="button" data-v="bottom" aria-pressed="true">Bottom</button><button type="button" data-v="middle" aria-pressed="false">Middle</button><button type="button" data-v="top" aria-pressed="false">Top</button></div>
+
+Orientation<div class="opts" data-set="ratio"><button type="button" data-v="16:9" aria-pressed="false"><i style="width:28px;height:16px"></i><br>16:9</button><button type="button" data-v="9:16" aria-pressed="true"><i style="width:16px;height:28px"></i><br>9:16</button><button type="button" data-v="1:1" aria-pressed="false"><i style="width:24px;height:24px"></i><br>1:1</button><button type="button" data-v="2:3" aria-pressed="false"><i style="width:18px;height:27px"></i><br>2:3</button><button type="button" data-v="3:2" aria-pressed="false"><i style="width:27px;height:18px"></i><br>3:2</button><button type="button" data-v="4:5" aria-pressed="false"><i style="width:20px;height:25px"></i><br>4:5</button><button type="button" data-v="21:9" aria-pressed="false"><i style="width:28px;height:12px"></i><br>21:9</button></div>
+Resolution<div class="opts" data-set="res"><button type="button" data-v="480" aria-pressed="false">480p SD</button><button type="button" data-v="720" aria-pressed="true">720p HD</button><button type="button" data-v="1080" aria-pressed="false">1080p</button></div>
+Duration<div class="opts" data-set="secs"><button type="button" data-v="5" aria-pressed="true">5s</button><button type="button" data-v="10" aria-pressed="false">10s</button><button type="button" data-v="15" aria-pressed="false">15s</button><button type="button" data-v="30" aria-pressed="false">30s</button><button type="button" data-v="60" aria-pressed="false">60s</button><button type="button" data-v="custom" aria-pressed="false">Custom</button></div>
+<input id="custom" type="number" min="1" max="120" placeholder="Seconds (1 to 120)" aria-label="Custom seconds" hidden>
+Audio<div class="opts" data-set="audio"><button type="button" data-v="on" aria-pressed="false">🔊 Audio On</button><button type="button" data-v="off" aria-pressed="true">🔇 Audio Off</button></div>
+<label id="musicBox" hidden>Choose your music or voice<input id="music" type="file" accept="audio/*"></label>
+<label>Logo (optional)<input id="logo" type="file" accept="image/*"></label>
+<input id="mark" maxlength="30" placeholder="Watermark text (optional)" aria-label="Watermark text">
+<p><small id="summary"></small></p>
+<small>Moves your photo and shows your text as a caption. It does not translate or add speech.</small>
+<div class="bar"><small>👛 Credits remaining: 0<br><span id="cost"></span></small>
+<button id="make" class="full go"></button><small id="left"></small></div>
+<p id="status" role="status"></p><canvas id="cv" hidden></canvas><video id="out" controls playsinline hidden></video>
+<a id="dl" class="btn" hidden>Download video</a>
+<button id="share" class="full" hidden>📤 Share</button></section>
+
+<section id="Images" hidden><h2>Image studio</h2>
+<label>Prompt<textarea rows="4" dir="auto" placeholder="Describe your image in any language"></textarea></label>
+<label>Reference photo<input type="file" accept="image/*"></label>
+Orientation<div class="opts" data-set="imgRatio"><button type="button" data-v="16:9" aria-pressed="false"><i style="width:28px;height:16px"></i><br>16:9</button><button type="button" data-v="9:16" aria-pressed="true"><i style="width:16px;height:28px"></i><br>9:16</button><button type="button" data-v="1:1" aria-pressed="false"><i style="width:24px;height:24px"></i><br>1:1</button><button type="button" data-v="2:3" aria-pressed="false"><i style="width:18px;height:27px"></i><br>2:3</button><button type="button" data-v="3:2" aria-pressed="false"><i style="width:27px;height:18px"></i><br>3:2</button></div>
+
+<div class="chips"><button disabled>Sketch to image</button><button disabled>Style change</button><button disabled>Edit object</button><button disabled>Try on clothes</button></div>
+<button class="full" disabled>Generate (coming soon)</button></section>
+
+<section id="Library" hidden><h2>History</h2>
+<p><small>Videos are deleted after 24 hours. Download the ones you want to keep.</small></p>
+<div id="history"></div><p id="histMsg"></p>
+<h3>Cloud library</h3>
+<div id="auth"><button id="google" class="full">🇬 Continue with Google</button><p><small>or use your Gmail and a password</small></p><input id="email" type="email" placeholder="Gmail address" aria-label="Gmail address"><input id="password" type="password" placeholder="Password" aria-label="Password">
+<label><input id="showPass" type="checkbox" style="width:auto"> Show password</label><br><button id="login" class="go">Log in</button> <button id="signup">Sign up</button> <button id="forgot">Forgot password?</button></div>
+<div id="mine" hidden><p><span id="who"></span> <button id="logout">Log out</button></p><div id="videos"></div></div>
+<p id="libMsg" role="status"></p></section>
+
+<section id="Plans" hidden><h2>Plans</h2>
+<div class="card"><h3>Free: ₹0</h3><span id="freeText">5 photo videos or shorts a day.</span></div>
+<div class="card"><h3>Pro Monthly: ₹<span id="mPrice">99</span></h3>Unlimited photo videos and shorts for 1 month.<button class="full go" data-plan="monthly">Buy 1 month</button></div>
+<div class="card"><h3>Pro Yearly: ₹<span id="yPrice">799</span></h3>Unlimited photo videos and shorts for 1 year.<button class="full go" data-plan="yearly">Buy 1 year</button></div>
+<p id="payMsg" role="status"></p>
+<small>One-time payment, no auto-renewal. AI video is not included.</small>
+<p><a href="privacy.html" style="color:#b7a5ff">Privacy policy</a></p></section>
+</main><nav></nav>
+<script>
+const $=id=>document.getElementById(id), pages=[...document.querySelectorAll('section')], nav=document.querySelector('nav');
+function show(id){pages.forEach(p=>p.hidden=p.id!==id);[...nav.children].forEach(b=>b.dataset.id===id?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));scrollTo(0,0)}
+[['Home','🏠'],['Create','🎬'],['Images','🎨'],['Library','📁'],['Plans','⚡']].forEach(([id,i])=>{const b=document.createElement('button');b.dataset.id=id;b.append(i,document.createElement('br'),id);b.onclick=()=>show(id);nav.append(b)});
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
+document.querySelector('[data-href]').onclick=()=>location.href='shorts.html';
+show('Home');
+
+const tabs=[...document.querySelector('[data-group=tab]').children];
+tabs.forEach(t=>t.onclick=()=>{tabs.forEach(x=>x.setAttribute('aria-pressed',x===t));const c=t.textContent==='Create';$('clip').hidden=c;$('make').hidden=!c});
+['Same as prompt','English','हिन्दी','বাংলা','తెలుగు','मराठी','தமிழ்','ગુજરાતી','اردو','ಕನ್ನಡ','ଓଡ଼ିଆ','മലയാളം','ਪੰਜਾਬੀ','অসমীয়া','नेपाली','العربية','Español','Français','Deutsch','Português','Русский','中文','日本語','한국어','Indonesia','Türkçe'].forEach(l=>$('lang').add(new Option(l)));
+[['Birthday wish','Happy birthday! Have a wonderful year'],['दुकान का ऑफ़र','आज का खास ऑफ़र, जल्दी आइए!'],['పండుగ శుభాకాంక్షలు','మీకు పండుగ శుభాకాంక్షలు']].forEach(([n,t])=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>$('prompt').value=t;$('ideas').append(b)});
+
+const pick=n=>document.querySelector(`[data-set=${n}] [aria-pressed=true]`).dataset.v;
+function refresh(){$('custom').hidden=pick('secs')!=='custom';$('summary').textContent=`${pick('res')}p · ${pick('secs')==='custom'?'Custom':pick('secs')+'s'} · Audio ${pick('audio')==='on'?'On':'Off'}`;$('musicBox').hidden=pick('audio')!=='on'}
+document.querySelectorAll('[data-set] button').forEach(b=>b.onclick=()=>{[...b.parentNode.children].forEach(x=>x.setAttribute('aria-pressed',x===b));refresh()});
+document.querySelectorAll('[data-preset]').forEach(b=>b.onclick=()=>{document.querySelector(`[data-set=ratio] [data-v="${b.dataset.preset}"]`).click()});
+refresh();
+const showLeft=()=>$('left').textContent=leftText();
+addEventListener('plan',showLeft);
+addEventListener('DOMContentLoaded',showLeft);
+const providers=[...$('providers').children];
+function setProvider(btn){providers.forEach(x=>x.setAttribute('aria-pressed',x===btn));const free=btn===providers[0],n=btn.textContent;
+$('modelName').textContent=free?'⚡ Photo Video':`${n} AI video`;$('badge').textContent=free?'FREE':'SOON';
+$('modelNote').textContent=free?'Animates your photo with a caption, on your phone.':'Not connected yet.';
+$('cost').textContent=free?'This video will cost: 0 credits':'Price to be decided';
+$('make').textContent=free?'🪄 GENERATE FREE VIDEO':`${n.toUpperCase()} COMING SOON`;$('make').disabled=!free}
+providers.forEach(b=>b.onclick=()=>setProvider(b));setProvider(providers[0]);
+const T=[['🎂 Birthday','birthday wish','Happy Birthday! 🎉','in','sepia(.35) saturate(1.4)'],['🪔 Diwali','diwali festival deepavali','शुभ दीपावली 🪔','out','sepia(.35) saturate(1.4)'],['🛍️ Sale','sale offer shop business','Big sale today! Visit us','pan','none'],['🎊 New Year','new year','Happy New Year 2027 ✨','out','none'],['💍 Invitation','wedding invite invitation','You are invited to our wedding','in','contrast(1.25) saturate(.85) brightness(.92)'],['🌅 Good morning','good morning quote','Good morning! Have a lovely day','pan','none']];
+const press=(set,v)=>document.querySelector(`[data-set=${set}] [data-v="${v}"]`).click();
+function templates(q=''){const hits=T.filter(t=>(t[0]+' '+t[1]).toLowerCase().includes(q.trim().toLowerCase()));
+$('templates').replaceChildren(...hits.map(t=>{const b=document.createElement('button');b.textContent=t[0];b.onclick=()=>{$('prompt').value=t[2];press('motion',t[3]);press('look',t[4]);setProvider(providers[0]);tabs[0].click();show('Create')};return b}));
+if(!hits.length)$('templates').textContent='No template found.'}
+$('search').oninput=e=>templates(e.target.value);
+addEventListener('DOMContentLoaded',()=>templates());
+let img=null;
+$('photo').onchange=async e=>{const f=e.target.files[0];if(!f)return;const i=new Image();i.src=URL.createObjectURL(f);
+try{await i.decode()}catch{return $('status').textContent='Could not open that photo.'}
+img=i;$('prev').src=i.src;$('prev').hidden=false;$('dropText').textContent='Tap to change photo';$('status').textContent=''};
+
+$('make').onclick=async()=>{
+if(!freeLeft())return $('status').textContent=LIMIT_MSG;
+if(!img)return $('status').textContent='Add a photo first.';
+const cv=$('cv');if(!window.MediaRecorder||!cv.captureStream)return $('status').textContent='Please use Chrome to make videos.';
+const [rw,rh]=pick('ratio').split(':').map(Number),short=+pick('res'),even=n=>Math.round(n/2)*2;
+const w=even(rw>=rh?short*rw/rh:short),h=even(rw>=rh?short:short*rh/rw),u=short/720;
+const motion=pick('motion'),look=pick('look'),pos=pick('pos'),secs=pick('secs')==='custom'?+$('custom').value:+pick('secs'),text=$('prompt').value.trim(),photo=img;
+if(!(secs>=1&&secs<=120))return $('status').textContent='Enter a length from 1 to 120 seconds.';
+let logo=null;const lf=$('logo').files[0],mark=$('mark').value.trim();
+if(lf){logo=new Image();logo.src=URL.createObjectURL(lf);try{await logo.decode()}catch{return $('status').textContent='Could not open that logo.'}}
+let ac,buf;
+if(pick('audio')==='on'){const f=$('music').files[0];if(!f)return $('status').textContent='Choose an audio file, or turn Audio Off.';
+ try{ac=new AudioContext();await ac.resume();buf=await ac.decodeAudioData(await f.arrayBuffer())}catch{ac?.close();return $('status').textContent='Could not open that audio file.'}}
+cv.width=w;cv.height=h;cv.hidden=false;$('out').hidden=$('dl').hidden=$('share').hidden=true;$('make').disabled=true;
+const g=cv.getContext('2d');g.font=`bold ${44*u}px system-ui,sans-serif`;
+const fits=s=>g.measureText(s).width<=w-80*u;
+const lines=[];let line='';
+for(const {segment} of new Intl.Segmenter(undefined,{granularity:'word'}).segment(text)){
+ if(fits(line+segment)){line+=segment;continue}
+ if(line.trim())lines.push(line.trim());line=segment.trimStart()}
+if(line.trim())lines.push(line.trim());
+const rtl=/[\u0590-\u08FF]/.test(text);
+const brand=()=>{if(logo){const lw=120*u;g.drawImage(logo,w-lw-20*u,20*u,lw,lw*logo.height/logo.width)}
+ if(mark){g.font=`${28*u}px system-ui,sans-serif`;g.textAlign='left';g.direction='ltr';g.fillStyle='#fffb';g.shadowColor='#000';g.shadowBlur=6*u;g.fillText(mark,20*u,44*u);g.shadowBlur=0}};
+const draw=p=>{const z=motion==='in'?1+.12*p:motion==='out'?1.12-.12*p:1.15;
+ const k=Math.max(w/photo.width,h/photo.height)*z,shift=motion==='pan'?(.5-p)*(photo.width*k-w):0;g.filter=look;
+ g.drawImage(photo,(w-photo.width*k)/2+shift,(h-photo.height*k)/2,photo.width*k,photo.height*k);g.filter='none';brand();
+ if(!lines.length)return;const block=lines.length*58*u,top=pos==='top'?40*u:pos==='middle'?(h-block)/2:h-60*u-block;
+ g.fillStyle='#000a';g.fillRect(20*u,top-20*u,w-40*u,lines.length*58*u+30*u);
+ g.fillStyle='#fff';g.textAlign='center';g.direction=rtl?'rtl':'ltr';g.font=`bold ${44*u}px system-ui,sans-serif`;
+ lines.forEach((l,n)=>g.fillText(l,w/2,top+34*u+n*58*u))};
+draw(0);
+const type=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+const stream=cv.captureStream(30);let src;
+if(buf){const d=ac.createMediaStreamDestination();src=ac.createBufferSource();src.buffer=buf;src.loop=true;src.connect(d);stream.addTrack(d.stream.getAudioTracks()[0])}
+const rec=new MediaRecorder(stream,type?{mimeType:type}:{}),chunks=[];
+rec.ondataavailable=e=>chunks.push(e.data);const done=new Promise(r=>rec.onstop=r);rec.start();src?.start();
+const start=performance.now();
+await new Promise(r=>(function f(){const p=(performance.now()-start)/1000/secs;if(p>=1)return r();draw(p);$('status').textContent=`Making video… ${Math.round(p*100)}%`;requestAnimationFrame(f)})());
+rec.stop();await done;stream.getTracks().forEach(t=>t.stop());ac?.close();
+const blob=new Blob(chunks,{type:rec.mimeType}),url=URL.createObjectURL(blob);
+cv.hidden=true;$('out').src=url;$('out').hidden=false;$('dl').href=url;$('dl').download='video.'+(blob.type.includes('mp4')?'mp4':'webm');$('dl').hidden=false;
+$('make').disabled=providers[0].getAttribute('aria-pressed')!=='true';const file=new File([blob],$('dl').download,{type:blob.type.split(';')[0]});
+$('share').hidden=!navigator.canShare?.({files:[file]});$('share').onclick=()=>navigator.share({files:[file]}).catch(()=>{});
+useFree();showLeft();historyAdd(blob).then(showHistory).catch(()=>{});$('status').textContent=`Your video is ready. ${leftText()}.`};
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="account.js"></script><script src="https://checkout.razorpay.com/v1/checkout.js"></script><script src="pay.js"></script><script src="app-link.js"></script><script src="library.js"></script><script src="history.js"></script>
+<script>if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js");</script>
+</body></html>

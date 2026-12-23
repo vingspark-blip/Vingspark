@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shorts Maker</title>
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#0d0a1a;color:#f2f2f2;font:16px system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:16px}
+h1{margin:4px 0 12px}
+h2{font-size:17px;margin:22px 0 8px}
+button,.btn{display:block;width:100%;padding:13px;border:0;border-radius:10px;background:#7c5cff;color:#fff;font:inherit;text-align:center;cursor:pointer;margin:8px 0}
+button:disabled{opacity:.4}
+input[type=file]{width:100%;margin:6px 0}
+input[type=text]{width:100%;padding:10px;border-radius:8px;border:1px solid #444;background:#1b1630;color:#fff;font:inherit}
+.row{display:flex;gap:8px;align-items:center;margin:8px 0}
+.row img{width:56px;height:56px;object-fit:cover;border-radius:8px}
+.row button{width:auto;margin:0;background:#333;padding:10px 12px}
+canvas{width:100%;max-width:300px;display:block;margin:8px auto;background:#000;border-radius:12px}
+audio,video{width:100%}
+#status{min-height:1.4em;color:#ffd479}
+</style>
+</head>
+<body>
+<main>
+<p><a href="index.html" style="color:#9aa6ff">← Home</a></p>
+<h1>Shorts Maker</h1>
+
+<h2>1. Add photos</h2>
+<input id="photos" type="file" accept="image/*" multiple>
+<div id="list"></div>
+
+<h2>2. Add your voice (optional)</h2>
+<button id="rec">Record voiceover</button>
+<label>Or choose an audio file<input id="audioFile" type="file" accept="audio/*"></label>
+<audio id="player" controls hidden></audio>
+
+<h2>3. Make the video</h2>
+<canvas id="cv" width="720" height="1280"></canvas>
+<button id="make" disabled>Make video</button>
+<p id="status" role="status"></p>
+<video id="out" controls playsinline hidden></video>
+<a id="dl" class="btn" hidden>Download video</a>
+<button id="save" hidden>Save to my library</button>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="account.js"></script>
+<script>
+let lastBlob = null;
+const $ = id => document.getElementById(id);
+const cv = $('cv'), g = cv.getContext('2d');
+let slides = [], voice = null, recorder = null, busy = false;
+
+const say = t => $('status').textContent = t;
+const ready = () => $('make').disabled = busy || !slides.length || !!recorder;
+
+$('photos').onchange = async e => {
+  for (const f of e.target.files) {
+    const img = new Image();
+    img.src = URL.createObjectURL(f);
+    try { await img.decode(); slides.push({img, text: ''}); }
+    catch { say('Could not open ' + f.name); }
+  }
+  e.target.value = '';
+  renderList();
+};
+
+function renderList() {
+  $('list').replaceChildren(...slides.map((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const thumb = new Image(); thumb.src = s.img.src; thumb.alt = 'Photo ' + (i + 1);
+    const input = document.createElement('input');
+    input.type = 'text'; input.placeholder = 'Caption'; input.value = s.text; input.maxLength = 120;
+    input.oninput = () => { s.text = input.value; draw(i, 0); };
+    const del = document.createElement('button');
+    del.textContent = '✕'; del.setAttribute('aria-label', 'Remove photo');
+    del.onclick = () => { if (!busy) { slides.splice(i, 1); renderList(); } };
+    row.append(thumb, input, del);
+    return row;
+  }));
+  draw(0, 0);
+  ready();
+}
+
+function wrap(text, max) {
+  const lines = []; let line = '';
+  for (let word of text.split(/\s+/).filter(Boolean)) {
+    const test = line ? line + ' ' + word : word;
+    if (g.measureText(test).width <= max) { line = test; continue; }
+    if (line) lines.push(line);
+    while (g.measureText(word).width > max) {   // split very long words
+      let n = word.length - 1;
+      while (n > 1 && g.measureText(word.slice(0, n)).width > max) n--;
+      lines.push(word.slice(0, n)); word = word.slice(n);
+    }
+    line = word;
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+// p goes from 0 to 1 during one slide (slow zoom)
+function draw(i, p) {
+  g.fillStyle = '#000'; g.fillRect(0, 0, 720, 1280);
+  const s = slides[i];
+  if (!s) return;
+  const k = Math.max(720 / s.img.width, 1280 / s.img.height) * (1 + 0.08 * p);
+  const w = s.img.width * k, h = s.img.height * k;
+  g.drawImage(s.img, (720 - w) / 2, (1280 - h) / 2, w, h);
+  g.font = 'bold 48px system-ui,sans-serif'; g.textAlign = 'center';
+  const lines = wrap(s.text, 640);
+  if (!lines.length) return;
+  const top = 1120 - lines.length * 60;
+  g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(20, top - 60, 680, lines.length * 60 + 36);
+  g.fillStyle = '#fff';
+  lines.forEach((l, n) => g.fillText(l, 360, top + n * 60));
+}
+
+function setVoice(blob) {
+  voice = blob;
+  $('player').src = URL.createObjectURL(blob);
+  $('player').hidden = false;
+}
+$('audioFile').onchange = e => e.target.files[0] && setVoice(e.target.files[0]);
+
+$('rec').onclick = async () => {
+  if (recorder) { recorder.stop(); return; }
+  $('rec').disabled = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    const chunks = [];
+    recorder = new MediaRecorder(stream);
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      setVoice(new Blob(chunks, {type: recorder.mimeType}));
+      recorder = null; $('rec').textContent = 'Record again'; ready(); say('Voiceover saved.');
+    };
+    recorder.start();
+    $('rec').textContent = 'Stop recording'; say('Recording…');
+  } catch {
+    say('Microphone not available. Allow access, or choose an audio file.');
+  }
+  $('rec').disabled = false; ready();
+};
+
+$('make').onclick = async () => {
+  if (!window.MediaRecorder || !cv.captureStream) return say('This browser cannot make videos. Try Chrome.');
+  if (!freeLeft()) return say(LIMIT_MSG);
+  busy = true; ready(); $('out').hidden = $('dl').hidden = $('save').hidden = true;
+  let ac, stream;
+  try {
+    let buffer = null;
+    if (voice) {
+      ac = new AudioContext();
+      await ac.resume();
+      buffer = await ac.decodeAudioData(await voice.arrayBuffer());
+    }
+    const shots = slides.slice();
+    const per = buffer ? Math.max(2, buffer.duration / shots.length) : 3;
+    const total = per * shots.length;
+    draw(0, 0);
+    stream = cv.captureStream(30);
+    let source;
+    if (buffer) {
+      const dest = ac.createMediaStreamDestination();
+      source = ac.createBufferSource();
+      source.buffer = buffer; source.connect(dest);
+      stream.addTrack(dest.stream.getAudioTracks()[0]);
+    }
+    const type = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/webm;codecs=vp8,opus', 'video/webm']
+      .find(t => MediaRecorder.isTypeSupported(t));
+    const rec = new MediaRecorder(stream, type ? {mimeType: type} : {});
+    const chunks = [];
+    rec.ondataavailable = e => chunks.push(e.data);
+    const done = new Promise((ok, fail) => { rec.onstop = ok; rec.onerror = fail; });
+    rec.start();
+    source?.start();
+    const start = performance.now();
+    await new Promise(ok => {
+      (function frame() {
+        const t = (performance.now() - start) / 1000;
+        if (t >= total) return ok();
+        const i = Math.min(shots.length - 1, Math.floor(t / per));
+        draw(i, (t - i * per) / per);
+        say(`Making video… ${Math.round(t / total * 100)}% (keep this screen open)`);
+        requestAnimationFrame(frame);
+      })();
+    });
+    rec.stop();
+    await done;
+    const blob = new Blob(chunks, {type: rec.mimeType});
+    const url = URL.createObjectURL(blob);
+    $('out').src = url; $('out').hidden = false;
+    $('dl').href = url; $('dl').download = 'short.' + (blob.type.includes('mp4') ? 'mp4' : 'webm'); $('dl').hidden = false;
+    lastBlob = blob; $('save').hidden = false; $('save').disabled = false;
+    useFree(); historyAdd(blob).catch(() => {}); say('Your video is ready.');
+  } catch (e) {
+    console.error(e);
+    say('Could not make the video. Try a different audio file or use Chrome.');
+  } finally {
+    stream?.getTracks().forEach(t => t.stop());
+    ac?.close();
+    busy = false; ready();
+  }
+};
+$('save').onclick = async () => {
+  if (!db) return say('Library is not set up yet. Download the video instead.');
+  const user = await currentUser();
+  if (!user) return say('Log in from Home → Library (open it in a new tab), then tap Save again.');
+  $('save').disabled = true; say('Saving…');
+  const type = lastBlob.type.split(';')[0];
+  const name = user.id + '/' + Date.now() + (type.includes('mp4') ? '.mp4' : '.webm');
+  const { error } = await db.storage.from('videos').upload(name, lastBlob, {contentType: type});
+  $('save').disabled = !error;
+  say(error ? 'Could not save: ' + error.message : 'Saved to your library.');
+};
+addEventListener('plan', () => {
+  if (!freeLeft()) say(LIMIT_MSG);
+  else if ($('status').textContent === LIMIT_MSG) say('');
+});
+if (!freeLeft()) say(LIMIT_MSG);
+draw(0, 0);
+</script>
+</body>
+</html>

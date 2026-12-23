@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex"><title>VingSpark</title>
+<meta name="referrer" content="no-referrer">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{max-width:620px;margin:auto;padding:16px;background:#0d0a1a;color:#f6f3ff;font:15px/1.5 system-ui,sans-serif}
+a{color:#b7a5ff}input,button{font:inherit;color:#fff;background:#1b1630;border:1px solid #ffffff2a;border-radius:12px;padding:10px}
+input{width:100%;margin:4px 0}button{cursor:pointer;margin:4px 4px 4px 0}
+.card{background:#171229;border-radius:16px;padding:14px;margin:10px 0;overflow-wrap:anywhere}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid .card{margin:0}b{font-size:22px}
+</style></head><body>
+<a href="index.html">← App</a><p id="msg" role="status">Loading…</p>
+<div id="gate" class="card" hidden><h2>Two-step check</h2>
+<div id="setup" hidden><p>Add this account in Google Authenticator. Scan the picture, or choose "Enter a setup key" and type the key.</p><img id="qr" alt="QR code" width="200" style="background:#fff"><p id="secret"></p></div>
+<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="6-digit code"><button id="verify">Verify</button></div>
+<div id="panel" hidden><h1>Admin</h1><button id="out">Log out</button>
+<div class="grid"><div class="card">Users<br><b id="users"></b></div><div class="card">Active Pro<br><b id="pro"></b></div>
+<div class="card">This month<br><b id="month"></b></div><div class="card">Total revenue<br><b id="revenue"></b></div></div>
+<div class="card"><h3>Money to your bank</h3><p>Razorpay settles payments to the bank account you verify there. Add or change it only in Razorpay.</p><a href="https://dashboard.razorpay.com" target="_blank" rel="noopener">Open Razorpay dashboard</a></div>
+<div class="card"><h3>Settings</h3>
+<label>Free videos per day<input id="limit" type="number" min="0" max="100"></label>
+<label>Monthly price (₹)<input id="monthly" type="number" min="1"></label>
+<label>Yearly price (₹)<input id="yearly" type="number" min="1"></label>
+<label>Announcement on Home<input id="notice" maxlength="200"></label>
+<button id="save">Save settings</button></div>
+<h3>Users</h3><input id="search" type="search" placeholder="Search by Gmail" aria-label="Search users"><div id="people"></div>
+<h3>Recent payments</h3><button id="csv">Download CSV</button><div id="payments"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="account.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const rupees = paise => '₹' + (paise / 100).toLocaleString('en-IN');
+const say = t => $('msg').textContent = t;
+let data;
+function card(text, buttons = []) {
+  const d = document.createElement('div'); d.className = 'card';
+  const p = document.createElement('p'); p.textContent = text; d.append(p);
+  for (const [label, fn] of buttons) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; d.append(b); }
+  return d;
+}
+async function run(name, args) {
+  const r = await db.rpc(name, args);
+  if (r.error) { say(r.error.message); return false; }
+  return r;
+}
+async function setPro(email, days) {
+  if (!confirm(days ? `Give ${email} ${days} days of Pro?` : `Remove Pro from ${email}?`)) return;
+  if (await run('admin_set_pro', {p_email: email, p_days: days})) load(false);
+}
+async function load(fill = true) {
+  if (!db) return say('Add your Supabase values to config.js first.');
+  if (!await currentUser()) return say('Log in under Library in the app first.');
+  if (!await unlocked()) return;
+  const r = await run('admin_data', {p_search: $('search').value.trim()});
+  if (!r) return;
+  data = r.data; $('panel').hidden = false; say('');
+  $('users').textContent = data.users; $('pro').textContent = data.pro;
+  $('month').textContent = rupees(data.month); $('revenue').textContent = rupees(data.revenue);
+  if (fill) {
+    const s = data.settings;
+    $('limit').value = s.free_limit; $('monthly').value = s.monthly_price; $('yearly').value = s.yearly_price; $('notice').value = s.notice;
+  }
+  $('people').replaceChildren(...data.people.map(u => card(
+    u.email + (Date.parse(u.expires_at) > Date.now() ? ` · Pro until ${new Date(u.expires_at).toLocaleDateString()}` : ' · Free'),
+    [['Give 30 days', () => setPro(u.email, 30)], ['Give 1 year', () => setPro(u.email, 365)], ['Remove Pro', () => setPro(u.email, 0)]])));
+  $('payments').replaceChildren(...(data.payments.length ? data.payments.map(p => card(
+    `${p.email} · ${p.plan} · ${rupees(p.amount)} · ${new Date(p.created_at).toLocaleString()} · ${p.payment_id}`)) : [card('No payments yet.')]));
+}
+let factorId;
+// Returns true only for the owner who has entered the authenticator code.
+async function unlocked() {
+  const owner = await db.rpc('is_owner');
+  if (owner.error || owner.data !== true) { say('Page not found.'); return false; }
+  const level = await db.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (level.data?.currentLevel === 'aal2') { $('gate').hidden = true; return true; }
+  const list = await db.auth.mfa.listFactors();
+  if (list.error) { say(list.error.message); return false; }
+  factorId = list.data.totp[0]?.id;
+  if (!factorId) {
+    for (const f of list.data.all) if (f.status !== 'verified') await db.auth.mfa.unenroll({factorId: f.id});
+    const made = await db.auth.mfa.enroll({factorType: 'totp'});
+    if (made.error) { say(made.error.message); return false; }
+    factorId = made.data.id;
+    $('qr').src = made.data.totp.qr_code;
+    $('secret').textContent = 'Setup key: ' + made.data.totp.secret;
+    $('setup').hidden = false;
+  }
+  $('gate').hidden = false; say('');
+  return false;
+}
+$('verify').onclick = async () => {
+  $('verify').disabled = true;
+  const { error } = await db.auth.mfa.challengeAndVerify({factorId, code: $('code').value.trim()});
+  $('verify').disabled = false; $('code').value = '';
+  if (error) return say(error.message);
+  $('setup').hidden = true; $('secret').textContent = ''; $('qr').removeAttribute('src');
+  load();
+};
+async function logOut() {
+  await db.auth.signOut();
+  $('panel').remove(); $('gate').hidden = true; say('Logged out.');
+}
+$('out').onclick = logOut;
+// Log out after 10 minutes without any touch or typing.
+let last = Date.now();
+['pointerdown', 'keydown'].forEach(e => addEventListener(e, () => last = Date.now()));
+setInterval(() => { if (!$('panel')?.hidden && $('panel') && Date.now() - last > 600000) logOut(); }, 15000);
+$('save').onclick = async () => {
+  if (await run('admin_save', {p_limit: +$('limit').value, p_monthly: +$('monthly').value, p_yearly: +$('yearly').value, p_notice: $('notice').value.trim()})) say('Saved.');
+};
+$('search').onchange = () => load(false);
+$('csv').onclick = () => {
+  const rows = [['email', 'plan', 'rupees', 'payment_id', 'date'], ...data.payments.map(p => [p.email, p.plan, p.amount / 100, p.payment_id, p.created_at])];
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')], {type: 'text/csv'}));
+  a.download = 'payments.csv'; a.click();
+};
+load();
+</script></body></html>
